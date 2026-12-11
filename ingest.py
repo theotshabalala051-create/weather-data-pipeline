@@ -45,6 +45,28 @@ def fetch_weather(city):
 #data = fetch_weather("pretoria")
 #print(data["daily"])
 
+AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
+
+
+def fetch_air_quality(city):
+    # Look up this city's coordinates
+    coords = CITIES[city]
+
+    # Ask for hourly pollution readings: PM10, PM2.5 and the US air quality index
+    params = {
+        "latitude": coords["latitude"],
+        "longitude": coords["longitude"],
+        "hourly": "pm10,pm2_5,us_aqi",
+        "timezone": TIMEZONE,
+        "past_days": 1,
+    }
+
+    # Same pattern as fetch_weather: call the API, fail loudly on errors
+    response = requests.get(AIR_QUALITY_URL, params=params, timeout=30)
+    response.raise_for_status()
+    return response.json()
+
+
 # --- Builds the folder path (source/city/date), wraps the API response in a metadata. ---
 # --- Envelope, and writes a date-stamped JSON file. The date in the filename ensures. ---
 # --- Idempotency, so running the script twice on the same day overwrites the file. ---
@@ -89,9 +111,14 @@ def main():
             path = save_raw("weather", city, data)
 
             logging.info("OK   weather / %s -> %s", city, path)
+
+            # 3. Air quality: same steps with the second API
+            air = fetch_air_quality(city)
+            path = save_raw("air_quality", city, air)
+            logging.info("OK   air_quality / %s -> %s", city, path)
         except requests.RequestException as exc:
-            # If the API call fails, log it and carry on with the next city
-            logging.error("FAIL weather / %s: %s", city, exc)
+            # If either API call fails, log it and carry on with the next city
+            logging.error("FAIL %s: %s", city, exc)
             failures.append(city)
 
         # Short pause between calls to be polite to a free API
